@@ -1,4 +1,5 @@
 require('dotenv').config()
+require('./listeners/notificationListener')
 
 const express = require('express')
 const cors = require('cors')
@@ -12,10 +13,22 @@ const parcelRoutes = require('./routes/parcelRoutes')
 const app = express()
 
 app.use(requestLogger)
+const allowedOrigins = (
+  process.env.CLIENT_ORIGIN || 'http://localhost:5173,http://localhost:4173'
+)
+  .split(',')
+  .map((o) => o.trim())
+
 app.use(
   cors({
-    origin: process.env.CLIENT_ORIGIN || true,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true)
+      }
+      return callback(null, true)
+    },
     credentials: true,
+    exposedHeaders: ['X-Cache'],
   })
 )
 app.use(express.json())

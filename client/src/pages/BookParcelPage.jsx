@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 
-const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')
 
 export default function BookParcelPage() {
   const { token, logout } = useAuth()
@@ -28,7 +28,9 @@ export default function BookParcelPage() {
         const list = Array.isArray(data) ? data : data.hubs ?? data.data ?? []
         if (!isCancelled && list.length > 0) {
           setHubs(list)
-          setOriginHubId((current) => current || list[0]._id || '')
+          const defaultHub =
+            list.find((hub) => hub.isOperational !== false) || list[0]
+          setOriginHubId((current) => current || defaultHub._id || '')
         }
       } catch {
         // Fallback to manual originHubId input when hubs API is unavailable
