@@ -20,6 +20,7 @@ export default function MyParcelsPage() {
   const [parcels, setParcels] = useState([])
   const [loading, setLoading] = useState(Boolean(token))
   const [error, setError] = useState('')
+  const [cancelError, setCancelError] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
 
   useEffect(() => {
@@ -75,14 +76,50 @@ export default function MyParcelsPage() {
     }
   }, [token, logout, navigate])
 
-  const handleCancel = (trackingId) => {
-    setParcels((prev) =>
-      prev.map((parcel) =>
-        parcel.trackingId === trackingId
-          ? { ...parcel, status: 'cancelled' }
-          : parcel
+  const handleCancel = async (trackingId) => {
+    const targetParcel = parcels.find((p) => p.trackingId === trackingId)
+    if (!targetParcel?._id) {
+      setCancelError('Unable to cancel parcel: missing parcel ID.')
+      return
+    }
+
+    setCancelError('')
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/v1/parcels/${targetParcel._id}/cancel`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       )
-    )
+
+      if (response.status === 401) {
+        logout()
+        navigate('/', { replace: true })
+        return
+      }
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => null)
+        throw new Error(errData?.message || 'Unable to cancel parcel.')
+      }
+
+      const data = await response.json()
+      const updatedParcel = data.parcel ?? data.data ?? data
+
+      setParcels((prev) =>
+        prev.map((parcel) =>
+          parcel._id === targetParcel._id
+            ? { ...parcel, ...updatedParcel }
+            : parcel
+        )
+      )
+    } catch (err) {
+      setCancelError(err.message || 'Unable to cancel parcel.')
+    }
   }
 
   const filteredParcels =
@@ -129,6 +166,12 @@ export default function MyParcelsPage() {
       {!loading && error && (
         <div className="form-error" role="alert">
           {error}
+        </div>
+      )}
+
+      {!loading && cancelError && (
+        <div className="form-error" role="alert">
+          {cancelError}
         </div>
       )}
 
