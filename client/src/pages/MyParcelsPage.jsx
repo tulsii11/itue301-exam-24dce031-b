@@ -1,9 +1,79 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import ParcelCard from '../components/ParcelCard'
+import { useAuth } from '../context/useAuth'
+
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const STATUS_OPTIONS = [
+  'All',
+  'booked',
+  'in-transit',
+  'out-for-delivery',
+  'delivered',
+  'cancelled',
+]
 
 export default function MyParcelsPage() {
+  const { token, logout } = useAuth()
+  const navigate = useNavigate()
+
   const [parcels, setParcels] = useState([])
+  const [loading, setLoading] = useState(Boolean(token))
+  const [error, setError] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All')
+
+  useEffect(() => {
+    if (!token) {
+      return
+    }
+
+    let isCancelled = false
+
+    const fetchParcels = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/v1/parcels/my`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+
+        if (response.status === 401) {
+          if (!isCancelled) {
+            logout()
+            navigate('/', { replace: true })
+          }
+          return
+        }
+
+        if (!response.ok) {
+          throw new Error(`Request failed with status ${response.status}`)
+        }
+
+        const data = await response.json()
+        const list = Array.isArray(data)
+          ? data
+          : data.parcels ?? data.data ?? []
+
+        if (!isCancelled) {
+          setParcels(list)
+        }
+      } catch {
+        if (!isCancelled) {
+          setError('Unable to load your parcels. Please try again.')
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    fetchParcels()
+
+    return () => {
+      isCancelled = true
+    }
+  }, [token, logout, navigate])
 
   const handleCancel = (trackingId) => {
     setParcels((prev) =>
@@ -15,6 +85,11 @@ export default function MyParcelsPage() {
     )
   }
 
+  const filteredParcels =
+    statusFilter === 'All'
+      ? parcels
+      : parcels.filter((parcel) => parcel.status === statusFilter)
+
   return (
     <section className="page-section">
       <div className="page-header-row">
@@ -24,27 +99,64 @@ export default function MyParcelsPage() {
             Track your booked shipments and manage active deliveries.
           </p>
         </div>
-        <Link to="/book" className="btn-primary">
-          Book New Parcel
-        </Link>
-      </div>
-
-      {parcels.length === 0 ? (
-        <div className="card empty-state">
-          <h2>No parcels loaded</h2>
-          <p>
-            Your booked parcels will appear here once connected to the backend
-            API in Task 2.
-          </p>
-          <Link to="/book" className="btn-secondary">
-            Go to Book Parcel
+        <div className="toolbar-actions">
+          <div className="filter-group">
+            <label htmlFor="status-filter">Status</label>
+            <select
+              id="status-filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              {STATUS_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Link to="/book" className="btn-primary">
+            Book New Parcel
           </Link>
         </div>
-      ) : (
+      </div>
+
+      {loading && (
+        <div className="card status-panel" role="status" aria-live="polite">
+          <p>Loading your parcels…</p>
+        </div>
+      )}
+
+      {!loading && error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {!loading && !error && filteredParcels.length === 0 && (
+        <div className="card empty-state">
+          <h2>
+            {parcels.length === 0
+              ? 'No parcels found'
+              : 'No parcels match this status'}
+          </h2>
+          <p>
+            {parcels.length === 0
+              ? 'You have not booked any parcels yet.'
+              : `No shipments currently have status "${statusFilter}".`}
+          </p>
+          {parcels.length === 0 && (
+            <Link to="/book" className="btn-secondary">
+              Go to Book Parcel
+            </Link>
+          )}
+        </div>
+      )}
+
+      {!loading && !error && filteredParcels.length > 0 && (
         <div className="parcel-grid">
-          {parcels.map((parcel) => (
+          {filteredParcels.map((parcel) => (
             <ParcelCard
-              key={parcel.trackingId}
+              key={parcel._id || parcel.trackingId}
               trackingId={parcel.trackingId}
               destinationCity={parcel.destinationCity}
               weightKg={parcel.weightKg}
